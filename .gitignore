@@ -1,0 +1,19 @@
+# Publish source files only. Keep profiles, virtual environments, builds and test data local.
+/*
+!/.gitignore
+!/.gitattributes
+!/LICENSE
+!/README.md
+!/requirements.txt
+!/main.pyw
+!/session_manager/
+/session_manager/*
+!/session_manager/*.py
+!/tests/
+/tests/*
+!/tests/*.py
+!/tests/run.ps1
+!/launcher/
+/launcher/*
+!/launcher/Launcher.cs
+!/launcher/build.ps1
