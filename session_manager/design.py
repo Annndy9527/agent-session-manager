@@ -7,6 +7,7 @@ from PyQt5.QtGui import QColor, QIcon, QPixmap, QPainter, QFont
 from PyQt5.QtSvg import QSvgRenderer
 from PyQt5.QtWidgets import QLabel, QPushButton
 
+APP_NAME = "AgentSsessions Manager"
 INK = "#19293A"
 MUTED = "#5E7084"
 ACCENT = "#066F63"
@@ -118,14 +119,10 @@ QPushButton {background:white; border:1px solid #D1DCE3; border-radius:6px; padd
 QPushButton:hover {background:#F2F7FB; border-color:#A1B4C2;}
 QPushButton:focus {border-color:#087B71;}
 QPushButton:pressed {background:#E5ECEF;}
-QPushButton#source {background:transparent; border:1px solid transparent; padding:0;}
-QPushButton#source:hover {background:#E8EFF2;}
-QPushButton#source:checked {background:#DCEFEB; color:#075E54; border-color:#C1E0D8;}
-QPushButton#source:focus {border-color:#087B71;}
-QPushButton#state {background:transparent; border:0; border-bottom:3px solid transparent; border-radius:0;
-                    padding:0;}
-QPushButton#state:hover, QPushButton#state:focus {background:#F2F7F6; color:#066F63;}
-QPushButton#state:checked {color:#066F63; border-bottom:3px solid #087B71;}
+QPushButton#view {background:transparent; border:1px solid transparent; padding:0;}
+QPushButton#view:hover {background:#E8EFF2;}
+QPushButton#view:checked {background:#DCEFEB; color:#075E54; border-color:#C1E0D8;}
+QPushButton#view:focus {border-color:#087B71;}
 QPushButton#primary {color:white; background:#066F63; border:none; padding:0 17px;}
 QPushButton#primary:hover, QPushButton#primary:focus {background:#045B52;}
 QPushButton#remove {color:#B2343C; background:white; border-color:#ECCACD;}

@@ -1,4 +1,4 @@
-"""One list, two independent filters, and commands bound to a session."""
+"""One view selector and commands bound to the displayed sessions."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from PyQt5.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
-    QLabel,
     QMainWindow,
     QMessageBox,
     QProgressBar,
@@ -18,9 +17,9 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .catalog import Action, SOURCES, STATES, actions_for, catalog, hint
+from .catalog import Action, actions_for, catalog, hint
 from .controls import FilterBar
-from .design import ACCENT, INK, MUTED, button, font, icon, label
+from .design import ACCENT, APP_NAME, MUTED, button, icon, label
 from .dialogs import DeleteDialog, RenameDialog
 from .listing import ACTION_COLUMN, SessionTable
 from .model import LABELS, ResidueBatch
@@ -54,11 +53,11 @@ class MainWindow(QMainWindow):
         self.busy = False
         self.jobs = QThreadPool(self)
         self.jobs.setMaxThreadCount(1)
-        self.setWindowTitle("会话管家")
+        self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icon("logo", ACCENT, 40))
         available = QApplication.primaryScreen().availableGeometry()
         self.setMinimumSize(920, 600)
-        self.resize(min(1180, available.width() - 40), min(790, available.height() - 55))
+        self.resize(min(1160, available.width() - 40), min(780, available.height() - 55))
 
         host = QWidget()
         self.setCentralWidget(host)
@@ -66,7 +65,6 @@ class MainWindow(QMainWindow):
         main.setContentsMargins(0, 0, 0, 0)
         main.setSpacing(0)
         main.addWidget(self.build_header())
-        main.addLayout(self.build_controls())
         self.placeholder = QWidget()
         empty = QVBoxLayout(self.placeholder)
         empty.addStretch()
@@ -92,7 +90,7 @@ class MainWindow(QMainWindow):
         self.table.selectionModel().currentRowChanged.connect(self.selection_changed)
         self.table.doubleClicked.connect(self.on_double_click)
         self.table.requested.connect(self.perform)
-        main.insertWidget(2, self.table, 1)
+        main.insertWidget(1, self.table, 1)
         self.table.hide()
         self.selection_changed()
 
@@ -110,44 +108,27 @@ class MainWindow(QMainWindow):
         frame = QFrame()
         frame.setObjectName("top")
         line = QHBoxLayout(frame)
-        line.setContentsMargins(20, 14, 20, 14)
-        line.setSpacing(10)
-        symbol = QLabel()
-        symbol.setFixedSize(34, 34)
-        symbol.setAlignment(Qt.AlignCenter)
-        symbol.setStyleSheet("background:#066F63; border-radius:8px;")
-        symbol.setPixmap(icon("logo", "#FFFFFF", 24).pixmap(24, 24))
-        line.addWidget(symbol)
-        line.addWidget(label("会话管家", 18, INK, True))
-        line.addSpacing(6)
-        divider = QFrame()
-        divider.setObjectName("rule")
-        divider.setFixedSize(1, 24)
-        line.addWidget(divider)
-        line.addSpacing(2)
-        self.source = FilterBar(SOURCES, sources=True)
+        line.setContentsMargins(12, 10, 14, 10)
+        line.setSpacing(8)
+        self.source = FilterBar()
         self.source.changed.connect(self.change_filter)
         line.addWidget(self.source)
         line.addStretch()
+        self.batch = button("清理全部残留", self.bulk, kind="remove")
+        self.batch.hide()
+        line.addWidget(self.batch)
         self.rescan = button("重新扫描", self.refresh, "refresh")
+        self.rescan.setAccessibleName("重新扫描")
         self.rescan.setToolTip("重新读取四个来源的本机记录（F5）")
         line.addWidget(self.rescan)
         return frame
 
-    def build_controls(self):
-        row = QHBoxLayout()
-        row.setContentsMargins(16, 5, 20, 0)
-        row.setSpacing(12)
-        self.state = FilterBar({state: state for state in STATES})
-        self.state.changed.connect(self.change_filter)
-        row.addWidget(self.state)
-        row.addStretch()
-        self.batch = button("清理全部残留", self.bulk, "bin", "remove")
-        self.batch.setFixedHeight(32)
-        self.batch.setFont(font(13))
-        self.batch.hide()
-        row.addWidget(self.batch)
-        return row
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # Leave room for four-digit counts and the batch action on one line.
+        compact = self.width() < 1080
+        self.source.set_compact(compact)
+        self.rescan.setText("" if compact else "重新扫描")
 
     def build_footer(self):
         frame = QFrame()
@@ -244,7 +225,6 @@ class MainWindow(QMainWindow):
 
     def reset_filters(self):
         self.source.reset()
-        self.state.reset()
         self.change_filter()
 
     def change_filter(self):
@@ -253,26 +233,23 @@ class MainWindow(QMainWindow):
             self.table.setFocus()
 
     def filter(self, *_, reset_position=False):
-        source, state = self.source.current, self.state.current
-        shown, sources, states = catalog(self.rows, source, state)
-        self.source.counts(sources)
-        self.state.counts(states)
-        residues = state == "残留"
+        view = self.source.current
+        shown, counts = catalog(self.rows, view)
+        self.source.counts(counts)
+        residues = view == "residues"
         self.batch.setVisible(residues and bool(shown))
-        scope = "全部" if source == "all" else f" {LABELS[source]} "
-        self.batch.setText(f"清理{scope}残留 ({len(shown)})")
         message = "没有残留" if residues else "没有会话"
         if self.errors:
             message = "部分数据源读取失败，请查看右下角的读取异常。"
         self.empty.setText(message)
-        self.reset.setVisible(bool(self.rows) and (residues or source != "all"))
+        self.reset.setVisible(view != "all" and counts["all"] > 0)
         self.placeholder.setVisible(not shown)
         previous = self.selected()
         current_row = self.table.currentIndex().row()
         bar = self.table.verticalScrollBar()
         offset = bar.value()
         self.table.setVisible(bool(shown))
-        self.table.set_rows(shown, single_source=source != "all", residues=residues)
+        self.table.set_rows(shown, single_source=view in LABELS, residues=residues)
         if shown:
             target = 0
             if previous and not reset_position:
@@ -333,7 +310,7 @@ class MainWindow(QMainWindow):
 
     def bulk(self):
         items = tuple(self.table.data_model.rows)
-        if self.state.current == "残留" and items and all(i.is_residue for i in items):
+        if self.source.current == "residues" and items and all(i.is_residue for i in items):
             self.delete(items)
 
     def delete(self, items):

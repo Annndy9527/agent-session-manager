@@ -1,30 +1,27 @@
-"""The two independent filters for the session list."""
+"""Single row of mutually exclusive session and residue views."""
 
 from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QWidget
+from PyQt5.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
-from .design import ACCENT, AGENT_LOGOS, MUTED, agent_logo, font, label
+from .catalog import VIEWS
+from .design import ACCENT, AGENT_LOGOS, MUTED, agent_logo, label
 
 
 class FilterButton(QPushButton):
-    def __init__(self, key, caption, source):
+    def __init__(self, key, caption):
         super().__init__()
-        self.setObjectName("source" if source else "state")
+        self.setObjectName("view")
         self.setCursor(Qt.PointingHandCursor)
         self.setCheckable(True)
-        self.setFixedHeight(36 if source else 48)
+        self.setFixedHeight(36)
         self.setAccessibleName(caption)
         box = QHBoxLayout(self)
-        box.setContentsMargins(8, 0, 7, 0)
-        box.setSpacing(6)
         if key in AGENT_LOGOS:
             mark = QLabel()
             mark.setPixmap(agent_logo(key).pixmap(18, 18))
             box.addWidget(mark)
-        self.caption = label(caption, 13 if source else 14, "#405568", True)
-        self.count = label("", 12, MUTED)
-        # Keep the buttons stationary when switching between one- and three-digit counts.
-        self.count.setMinimumWidth(self.count.fontMetrics().horizontalAdvance("888"))
+        self.caption = label(caption, 14, "#405568", True)
+        self.count = label("", 13, MUTED)
         box.addWidget(self.caption)
         box.addWidget(self.count)
         for child in self.findChildren(QLabel):
@@ -42,22 +39,34 @@ class FilterButton(QPushButton):
 class FilterBar(QWidget):
     changed = pyqtSignal()
 
-    def __init__(self, choices, *, sources=False):
+    def __init__(self):
         super().__init__()
-        self.choices = choices
         self.group = QButtonGroup(self)
         self.buttons = {}
-        self.setAccessibleName("会话来源" if sources else "会话状态")
+        self.setAccessibleName("会话来源与残留")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4 if sources else 8)
-        for key, caption in choices.items():
-            tab = FilterButton(key, caption, sources)
+        layout.setSpacing(4)
+        for key, caption in VIEWS.items():
+            if key == "residues":
+                divider = QFrame()
+                divider.setObjectName("rule")
+                divider.setFixedSize(1, 20)
+                layout.addWidget(divider, 0, Qt.AlignVCenter)
+            tab = FilterButton(key, caption)
             self.buttons[key] = tab
             self.group.addButton(tab)
             layout.addWidget(tab)
+        self.set_compact(False)
         self.reset()
         self.group.buttonClicked.connect(self.changed)
+
+    def set_compact(self, compact):
+        padding = 4 if compact else 9
+        for tab in self.buttons.values():
+            box = tab.layout()
+            box.setContentsMargins(padding, 0, padding, 0)
+            box.setSpacing(4 if compact else 6)
 
     @property
     def current(self):
@@ -67,9 +76,10 @@ class FilterBar(QWidget):
         next(iter(self.buttons.values())).setChecked(True)
 
     def counts(self, totals):
-        for key, caption in self.choices.items():
+        for key, caption in VIEWS.items():
             tab = self.buttons[key]
             count = totals[key]
             tab.count.setText(str(count))
             tab.setAccessibleName(f"{caption}，{count} 条")
-            tab.setToolTip(f"显示{caption}的记录，共 {count} 条")
+            scope = "全部来源的残留" if key == "residues" else f"{caption}的会话"
+            tab.setToolTip(f"显示{scope}，共 {count} 条")

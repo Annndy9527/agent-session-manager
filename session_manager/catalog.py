@@ -1,28 +1,27 @@
-"""Two views over one scan. Status is independent of the source filter."""
+"""Session counts by agent and one shared list of residues."""
 
 from collections import Counter
 from enum import Enum
 
 from .model import LABELS
 
-SOURCES = {"all": "全部来源", **LABELS}
-STATES = ("会话", "残留")
+VIEWS = {"all": "全部来源", **LABELS, "residues": "残留"}
 
 
-def catalog(rows, source, state):
-    sources, states = Counter(), Counter()
+def catalog(rows, view):
+    counts = Counter()
     visible = []
     for row in rows:
-        group = "残留" if row.is_residue else "会话"
-        matches = source == "all" or row.agent == source
+        if row.is_residue:
+            counts["residues"] += 1
+            matches = view == "residues"
+        else:
+            counts["all"] += 1
+            counts[row.agent] += 1
+            matches = view == "all" or view == row.agent
         if matches:
-            states[group] += 1
-        if state == group:
-            sources[row.agent] += 1
-            sources["all"] += 1
-            if matches:
-                visible.append(row)
-    return visible, sources, states
+            visible.append(row)
+    return visible, counts
 
 
 class Action(Enum):

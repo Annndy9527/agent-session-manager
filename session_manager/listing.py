@@ -119,13 +119,14 @@ class DrawRow(QStyledItemDelegate):
         if col == 0:
             if selected:
                 painter.fillRect(x, y + 7, 3, h - 14, QColor(ACCENT))
-            text(QRect(x + 14, y + 7, w - 26, 24), row.title, 14, INK, True, mode=Qt.ElideMiddle)
+            text(QRect(x + 14, y + 10, w - 26, 26), row.title, 16, INK, True, mode=Qt.ElideMiddle)
             # Keep the ID and separator intact when the workspace needs eliding.
-            id_width = QFontMetrics(font(12)).horizontalAdvance("00000000") + 6
-            text(QRect(x + 13, y + 31, id_width, 22), row.sid[-8:], 12, MUTED)
-            text(QRect(x + 13 + id_width, y + 31, 18, 22), "·", 12, MUTED, align=Qt.AlignCenter)
-            path_box = QRect(x + 31 + id_width, y + 31, w - 41 - id_width, 22)
-            text(path_box, workspace_text(row.project), 12, MUTED, mode=Qt.ElideMiddle)
+            short_id = row.sid[-8:]
+            id_width = QFontMetrics(font(13)).horizontalAdvance(short_id) + 2
+            text(QRect(x + 14, y + 37, id_width, 22), short_id, 13, MUTED)
+            text(QRect(x + 14 + id_width, y + 37, 18, 22), "·", 13, MUTED, align=Qt.AlignCenter)
+            path_box = QRect(x + 32 + id_width, y + 37, w - 44 - id_width, 22)
+            text(path_box, workspace_text(row.project), 13, MUTED, mode=Qt.ElideMiddle)
         elif col == 1:
             agent_logo(row.agent).paint(painter, x + 12, y + (h - 19) // 2, 19, 19)
             text(QRect(x + 37, y, w - 37, h), LABELS[row.agent], 13, INK)
@@ -195,7 +196,7 @@ class SessionTable(QTableView):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setShowGrid(False)
         self.verticalHeader().hide()
-        self.verticalHeader().setDefaultSectionSize(62)
+        self.verticalHeader().setDefaultSectionSize(72)
         top = self.horizontalHeader()
         top.setFixedHeight(38)
         top.setFont(font(12, True))

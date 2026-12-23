@@ -9,6 +9,7 @@ from PyQt5.QtWidgets import QApplication, QCheckBox, QLabel, QLineEdit, QPushBut
 
 from session_manager.catalog import Action
 from session_manager.claude import Claude
+from session_manager.controls import FilterBar
 from session_manager.design import STYLE, font
 from session_manager.dialogs import RenameDialog, DeleteDialog
 from session_manager.listing import ACTION_COLUMN, action_boxes
@@ -123,6 +124,7 @@ def panel(app):
                 ("codex", "G", "删除残留"),
                 ("zcode", "Y", "删除残留"),
                 ("claude", "Q", "删除残留"),
+                ("agy", "R", "删除残留"),
             ]
         )
     ]
@@ -132,34 +134,59 @@ def panel(app):
     w.close()
 
 
-def test_two_views_and_source_scoped_bulk(panel, app):
+def test_session_counts_and_one_shared_residue_view(panel, app):
     w = panel
+    assert w.windowTitle() == "AgentSsessions Manager"
     assert not w.findChildren(QLineEdit)
-    assert list(w.state.buttons) == ["会话", "残留"]
-    assert len(w.table.data_model.rows) == 6
+    assert w.findChildren(FilterBar) == [w.source]
+    assert not any(l.text() == "会话管家" for l in w.findChildren(QLabel))
+    totals = {"all": 6, "claude": 2, "agy": 2, "codex": 1, "zcode": 1, "residues": 4}
+    assert list(w.source.buttons) == list(totals)
+    assert w.table.data_model.rows == w.rows[:6]
+    assert w.table.rowHeight(0) == 72
+    assert w.table.y() == w.source.parentWidget().geometry().bottom() + 1
     calls = []
     w.delete = calls.append
-    w.bulk()
-    assert not calls and not w.batch.isVisible()
-    for key, b in w.source.buttons.items():
-        b.click()
-        for view, choice in w.state.buttons.items():
-            choice.click()
-            app.processEvents()
-            expected = [
-                r
-                for r in w.rows
-                if (key == "all" or r.agent == key) and r.is_residue == (view == "残留")
-            ]
-            assert w.table.data_model.rows == expected
-            assert w.batch.isVisible() == bool(expected and view == "残留")
-            assert w.table.isVisible() == bool(expected)
-            assert w.width() == 920
-            if w.batch.isVisible():
-                w.batch.click()
-                assert calls[-1] == tuple(expected)
+    for key in ("all", "claude", "residues", "agy", "codex", "zcode", "residues"):
+        QTest.mouseClick(w.source.buttons[key], Qt.LeftButton)
+        app.processEvents()
+        assert {k: int(b.count.text()) for k, b in w.source.buttons.items()} == totals
+        assert w.width() == 920
+        assert w.table.isVisible()
+        assert w.table.isColumnHidden(1) == (key not in ("all", "residues"))
+        assert w.table.isColumnHidden(2) == (key == "residues")
+        calls.clear()
+        if key == "residues":
+            assert w.table.data_model.rows == w.rows[6:]
+            assert w.batch.isVisible()
+            w.batch.click()
+            assert calls == [tuple(w.rows[6:])]
+        else:
+            assert w.table.data_model.rows == [r for r in w.rows[:6] if key in ("all", r.agent)]
+            w.bulk()
+            assert not calls and not w.batch.isVisible()
     w.reset_filters()
-    assert w.source.current == "all" and w.state.current == "会话"
+    assert w.source.current == "all" and w.table.data_model.rows == w.rows[:6]
+
+
+def test_only_residues_and_rescan(panel, app):
+    w = panel
+    sessions, residues = w.rows[:6], w.rows[6:]
+    w.rows = residues
+    w.filter()
+    assert not w.table.isVisible() and w.selected() is None
+    for key, tab in w.source.buttons.items():
+        assert tab.count.text() == ("4" if key == "residues" else "0")
+    w.source.buttons["residues"].click()
+    assert w.table.data_model.rows == residues and w.batch.isVisible()
+    w.manager.scan = lambda: (sessions, [])
+    w.rescan.click()
+    wait_for(lambda: not w.busy)
+    assert w.source.current == "residues" and w.source.buttons["residues"].count.text() == "0"
+    assert not w.batch.isVisible() and w.selected() is None
+    assert w.empty.text() == "没有残留" and w.reset.isVisible()
+    w.reset.click()
+    assert w.table.data_model.rows == sessions and w.source.current == "all"
 
 
 def test_actions_and_desktop_delete_guard(panel, app):
@@ -177,7 +204,7 @@ def test_actions_and_desktop_delete_guard(panel, app):
         assert not list(action_boxes(w.table.viewport().rect(), row))
     click(w, w.rows[4], Action.DELETE)
     assert calls == [(w.rows[4],)]
-    w.state.buttons["残留"].click()
+    w.source.buttons["residues"].click()
     for r in w.rows[6:]:
         click(w, r, Action.DELETE)
         assert calls[-1] == (r,)
@@ -211,8 +238,8 @@ def test_batch_enter_cancels_and_one_click_removes_only_orphans(tmp_path, app):
         tmp_path / "history.jsonl", "".join('{"sessionId":"' + uid() + '"}\n' for i in range(3))
     )
     w = show(local(Claude(tmp_path)), app)
-    w.state.buttons["残留"].click()
-    assert w.batch.text() == "清理全部残留 (3)"
+    w.source.buttons["residues"].click()
+    assert w.batch.text() == "清理全部残留" and w.source.buttons["residues"].count.text() == "3"
     for approve in (False, True):
         w.batch.click()
         d = app.activeModalWidget()

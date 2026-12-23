@@ -6,7 +6,7 @@ import ctypes
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QApplication, QMessageBox
 
-from session_manager.design import STYLE, font
+from session_manager.design import APP_NAME, STYLE, font
 from session_manager.window import MainWindow
 
 
@@ -14,7 +14,7 @@ def main():
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
     app = QApplication(sys.argv)
-    app.setApplicationName("会话管家")
+    app.setApplicationName(APP_NAME)
     app.setStyle("Fusion")
     app.setFont(font())
     app.setStyleSheet(STYLE)
@@ -30,7 +30,7 @@ def main():
     kernel.CreateMutexW.restype = ctypes.c_void_p
     handle = kernel.CreateMutexW(None, False, r"Local\AgentSessionManager.Desktop.1")
     if not handle or ctypes.get_last_error() == 183:
-        QMessageBox.information(None, "会话管家", "已有实例在运行，请使用已打开的窗口。")
+        QMessageBox.information(None, APP_NAME, "已有实例在运行，请使用已打开的窗口。")
         return 0
     window = MainWindow()
     window.show()
