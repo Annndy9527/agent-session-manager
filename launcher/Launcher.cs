@@ -4,6 +4,8 @@ using System.IO;
 using System.Windows.Forms;
 
 internal static class Launcher {
+    const string AppName = "Agent Sessions Manager";
+
     [STAThread]
     static int Main(string[] args) {
         string root = AppDomain.CurrentDomain.BaseDirectory;
@@ -18,11 +20,11 @@ internal static class Launcher {
             using (var process = Process.Start(start)) {
                 process.WaitForExit();
                 if (process.ExitCode != 0 && !check)
-                    MessageBox.Show(@"程序退出异常，请在项目目录运行 .\.venv\Scripts\python.exe -B main.pyw 检查依赖。","会话管家");
+                    MessageBox.Show(@"程序退出异常，请在项目目录运行 .\.venv\Scripts\python.exe -B main.pyw 检查依赖。", AppName);
                 return process.ExitCode;
             }
         } catch (Exception error) {
-            if (!check) MessageBox.Show(error.Message, "会话管家");
+            if (!check) MessageBox.Show(error.Message, AppName);
             return 1;
         }
     }

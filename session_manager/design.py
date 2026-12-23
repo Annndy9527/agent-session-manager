@@ -7,7 +7,7 @@ from PyQt5.QtGui import QColor, QIcon, QPixmap, QPainter, QFont
 from PyQt5.QtSvg import QSvgRenderer
 from PyQt5.QtWidgets import QLabel, QPushButton
 
-APP_NAME = "AgentSsessions Manager"
+APP_NAME = "Agent Sessions Manager"
 INK = "#19293A"
 MUTED = "#5E7084"
 ACCENT = "#066F63"

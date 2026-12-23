@@ -136,7 +136,7 @@ def panel(app):
 
 def test_session_counts_and_one_shared_residue_view(panel, app):
     w = panel
-    assert w.windowTitle() == "AgentSsessions Manager"
+    assert w.windowTitle() == "Agent Sessions Manager"
     assert not w.findChildren(QLineEdit)
     assert w.findChildren(FilterBar) == [w.source]
     assert not any(l.text() == "会话管家" for l in w.findChildren(QLabel))

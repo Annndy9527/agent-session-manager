@@ -1,4 +1,4 @@
-# 会话管家 · Agent Session Manager
+# Agent Sessions Manager
 
 一个 Windows 桌面工具，用同一张表管理 Claude Code、Antigravity CLI、Codex 和 ZCode 的本地会话。它直接读写各客户端的标题和索引，按会话 ID 定位正文、历史与附属文件。关闭窗口即退出，无需后台服务或第二份会话库。
 
