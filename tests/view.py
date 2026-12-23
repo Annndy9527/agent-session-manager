@@ -12,7 +12,7 @@ from session_manager.design import STYLE, font
 from session_manager.model import Change, Plan, Session
 from session_manager.window import MainWindow
 from session_manager.service import Manager
-from session_manager.dialogs import DeleteDialog, RenameDialog
+from session_manager.dialogs import DeleteDialog
 
 
 def sample_rows():
@@ -56,7 +56,7 @@ def main():
     app.setStyleSheet(STYLE)
     w = MainWindow(Manager([]), start=False)
     w.rows = sample_rows()
-    w.resize(1190, 780)
+    w.resize(1100, 700)
     w.setAttribute(Qt.WA_DontShowOnScreen)
     w.show()
     w.filter()
@@ -82,9 +82,11 @@ def main():
     w.rows = [row for row in w.rows if not row.is_residue]
     w.source.buttons["residues"].click()
     capture(w, "empty")
-    rename = RenameDialog(w, w.rows[0])
-    rename.edit.setText("组件库整理与列表交互")
-    capture(rename, "rename")
+    w.reset_filters()
+    w.details.begin_edit()
+    w.details.editor.setText("组件库整理与列表交互")
+    capture(w, "rename")
+    w.details.cancel_edit()
     plan = Plan(out / "samples", w.rows[0])
     path = plan.root / "projects" / "design-lab" / f"{plan.session.sid}.jsonl"
     plan.changes[path] = Change(path, "会话正文", "删除", (0, 0, plan.session.size))

@@ -1,18 +1,18 @@
 """Drive real mouse coordinates and keyboard shortcuts on the rendered Qt model."""
 
 from time import monotonic
+from types import SimpleNamespace
+
 import pytest
 
-from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QCheckBox, QLabel, QLineEdit, QPushButton
 
-from session_manager.catalog import Action
 from session_manager.claude import Claude
 from session_manager.controls import FilterBar
 from session_manager.design import STYLE, font
-from session_manager.dialogs import RenameDialog, DeleteDialog
-from session_manager.listing import ACTION_COLUMN, action_boxes
+from session_manager.dialogs import DeleteDialog
 from session_manager.window import MainWindow
 from session_manager.model import Session, Plan, ResidueBatch
 from session_manager.service import Manager
@@ -47,18 +47,17 @@ def show(mgr, app, start=True):
     return w
 
 
-def button_position(w, item, action):
-    row = w.table.data_model.rows.index(item)
-    index = w.table.data_model.index(row, ACTION_COLUMN)
-    w.table.scrollTo(index)
+def choose(w, row):
+    index = w.sessions.model().index(row)
+    w.sessions.scrollTo(index)
     QApplication.processEvents()
-    pos = dict(action_boxes(w.table.visualRect(index), item))[action].center()
-    assert w.table.viewport().rect().contains(pos)
-    return pos
-
-
-def click(w, item, action):
-    QTest.mouseClick(w.table.viewport(), Qt.LeftButton, pos=button_position(w, item, action))
+    pos = w.sessions.visualRect(index).center()
+    assert w.sessions.viewport().rect().contains(pos)
+    QTest.mouseClick(w.sessions.viewport(), Qt.LeftButton, pos=pos)
+    item = w.sessions.rows[row]
+    assert w.selected() is item and w.details.item is item
+    assert w.details.title.toPlainText() == item.title
+    assert w.details.sid.toPlainText() == item.sid
 
 
 def test_native_rename_and_delete_with_exactly_one_confirmation(tmp_path, app):
@@ -70,28 +69,21 @@ def test_native_rename_and_delete_with_exactly_one_confirmation(tmp_path, app):
     w.message = lambda *args: errors.append(args)
     w.source.buttons["claude"].click()
     assert len(w.rows) == 2
-    w.table.selectRow(next(i for i, r in enumerate(w.table.data_model.rows) if r.sid == other.stem))
-    assert w.selected().sid == other.stem
-    checked = []
-
-    def rename():
-        d = app.activeModalWidget()
-        if isinstance(d, RenameDialog):
-            checked.append(any(target.stem in x.text() for x in d.findChildren(QLabel)))
-            checked.append(not d.save.isEnabled())
-            d.edit.setText("   ")
-            checked.append(not d.save.isEnabled())
-            d.edit.setText("中文新名称")
-            QTest.keyClick(d.edit, Qt.Key_Return)
-
-    QTimer.singleShot(35, rename)
-    click(w, next(r for r in w.rows if r.sid == target.stem), Action.RENAME)
+    choose(w, next(i for i, r in enumerate(w.sessions.rows) if r.sid == other.stem))
+    choose(w, next(i for i, r in enumerate(w.sessions.rows) if r.sid == target.stem))
+    d = w.details
+    QTest.mouseClick(d.rename, Qt.LeftButton)
+    assert d.editor.isVisible() and not d.save.isEnabled() and not d.remove.isVisible()
+    d.editor.setText("   ")
+    assert not d.save.isEnabled()
+    d.editor.setText("中文新名称")
+    QTest.keyClick(d.editor, Qt.Key_Return)
     wait_for(lambda: not w.busy)
-    assert not errors and checked == [True] * 3
+    assert not errors and not d.editing and d.title.toPlainText() == "中文新名称"
     assert w.selected().title == "中文新名称" and w.selected().sid == target.stem
     assert other.read_bytes() == kept
     for approve in (False, True):
-        click(w, w.selected(), Action.DELETE)
+        QTest.mouseClick(w.details.remove, Qt.LeftButton)
         d = app.activeModalWidget()
         assert isinstance(d, DeleteDialog)
         wait_for(lambda: not w.busy)
@@ -137,14 +129,15 @@ def panel(app):
 def test_session_counts_and_one_shared_residue_view(panel, app):
     w = panel
     assert w.windowTitle() == "Agent Sessions Manager"
-    assert not w.findChildren(QLineEdit)
+    assert w.findChildren(QLineEdit) == [w.details.editor] and not w.details.editor.isVisible()
     assert w.findChildren(FilterBar) == [w.source]
     assert not any(l.text() == "会话管家" for l in w.findChildren(QLabel))
     totals = {"all": 6, "claude": 2, "agy": 2, "codex": 1, "zcode": 1, "residues": 4}
     assert list(w.source.buttons) == list(totals)
-    assert w.table.data_model.rows == w.rows[:6]
-    assert w.table.rowHeight(0) == 72
-    assert w.table.y() == w.source.parentWidget().geometry().bottom() + 1
+    assert w.sessions.rows == w.rows[:6]
+    assert w.sessions.sizeHintForRow(0) == 72
+    assert w.panes.y() == w.source.parentWidget().geometry().bottom() + 1
+    assert w.sessions.geometry().right() < w.details.geometry().left()
     calls = []
     w.delete = calls.append
     for key in ("all", "claude", "residues", "agy", "codex", "zcode", "residues"):
@@ -152,21 +145,21 @@ def test_session_counts_and_one_shared_residue_view(panel, app):
         app.processEvents()
         assert {k: int(b.count.text()) for k, b in w.source.buttons.items()} == totals
         assert w.width() == 920
-        assert w.table.isVisible()
-        assert w.table.isColumnHidden(1) == (key not in ("all", "residues"))
-        assert w.table.isColumnHidden(2) == (key == "residues")
+        assert w.sessions.isVisible()
+        assert w.details.isVisible() and w.details.item is w.selected()
+        assert w.details.sid.toPlainText() == w.selected().sid
         calls.clear()
         if key == "residues":
-            assert w.table.data_model.rows == w.rows[6:]
+            assert w.sessions.rows == w.rows[6:]
             assert w.batch.isVisible()
             w.batch.click()
             assert calls == [tuple(w.rows[6:])]
         else:
-            assert w.table.data_model.rows == [r for r in w.rows[:6] if key in ("all", r.agent)]
+            assert w.sessions.rows == [r for r in w.rows[:6] if key in ("all", r.agent)]
             w.bulk()
             assert not calls and not w.batch.isVisible()
     w.reset_filters()
-    assert w.source.current == "all" and w.table.data_model.rows == w.rows[:6]
+    assert w.source.current == "all" and w.sessions.rows == w.rows[:6]
 
 
 def test_only_residues_and_rescan(panel, app):
@@ -174,11 +167,11 @@ def test_only_residues_and_rescan(panel, app):
     sessions, residues = w.rows[:6], w.rows[6:]
     w.rows = residues
     w.filter()
-    assert not w.table.isVisible() and w.selected() is None
+    assert not w.sessions.isVisible() and w.selected() is None
     for key, tab in w.source.buttons.items():
         assert tab.count.text() == ("4" if key == "residues" else "0")
     w.source.buttons["residues"].click()
-    assert w.table.data_model.rows == residues and w.batch.isVisible()
+    assert w.sessions.rows == residues and w.batch.isVisible()
     w.manager.scan = lambda: (sessions, [])
     w.rescan.click()
     wait_for(lambda: not w.busy)
@@ -186,49 +179,121 @@ def test_only_residues_and_rescan(panel, app):
     assert not w.batch.isVisible() and w.selected() is None
     assert w.empty.text() == "没有残留" and w.reset.isVisible()
     w.reset.click()
-    assert w.table.data_model.rows == sessions and w.source.current == "all"
+    assert w.sessions.rows == sessions and w.source.current == "all"
 
 
 def test_actions_and_desktop_delete_guard(panel, app):
     w = panel
     calls = []
     w.delete = calls.append
-    for row in w.rows[:2]:
-        click(w, row, Action.DELETE)
-        assert row == w.selected() and "归档" in w.note.text()
-        QTest.keyClick(w.table, Qt.Key_Delete)
+    d = w.details
+    for i in range(2):
+        choose(w, i)
+        assert d.rename.isEnabled() and not d.remove.isEnabled()
+        assert "永久删除" in d.note.text()
+        QTest.mouseClick(d.remove, Qt.LeftButton)
+        QTest.keyClick(w.sessions, Qt.Key_Delete)
         assert not calls
-        pos = button_position(w, row, Action.RENAME)
-        assert w.table.hit(w.table.indexAt(pos), pos) == (row, Action.RENAME)
-    for row in w.rows[2:4]:
-        assert not list(action_boxes(w.table.viewport().rect(), row))
-    click(w, w.rows[4], Action.DELETE)
+    for i in (2, 3):
+        choose(w, i)
+        assert not d.rename.isEnabled() and not d.remove.isEnabled()
+        QTest.keyClick(w.sessions, Qt.Key_F2)
+        assert not d.editor.isVisible()
+    choose(w, 4)
+    QTest.mouseClick(d.remove, Qt.LeftButton)
     assert calls == [(w.rows[4],)]
     w.source.buttons["residues"].click()
-    for r in w.rows[6:]:
-        click(w, r, Action.DELETE)
+    for i, r in enumerate(w.rows[6:]):
+        choose(w, i)
+        assert not d.rename.isVisible()
+        QTest.mouseClick(d.remove, Qt.LeftButton)
         assert calls[-1] == (r,)
+
+
+def test_keyboard_rename_cancel_switch_and_empty(panel, app):
+    w, d = panel, panel.details
+    choose(w, 0)
+    QTest.keyClick(w.sessions, Qt.Key_Down)
+    assert w.selected() is w.rows[1] and d.item is w.rows[1]
+    QTest.keyClick(w.sessions, Qt.Key_F2)
+    assert d.editing and d.editor.selectedText() == w.rows[1].title
+    d.editor.setText("暂不保存")
+    QTest.keyClick(d.editor, Qt.Key_Escape)
+    assert not d.editing and d.title.toPlainText() == w.rows[1].title
+    d.rename.click()
+    d.editor.setText("切换前的草稿")
+    choose(w, 4)
+    assert not d.editing and not d.save.isVisible() and not d.save.isEnabled()
+    d.rename.click()
+    assert d.editor.text() == w.rows[4].title
+    w.rows = []
+    w.filter()
+    assert not d.isVisible() and not d.editing and d.item is None
+    assert not d.remove.isEnabled() and not d.sid.toPlainText() and not w.identity.text()
+
+
+def test_long_unbroken_fields_scroll_without_moving_actions(panel, app):
+    w, d = panel, panel.details
+    item = Session("claude", uid(), "W" * 98, "workspace/" + "directory" * 48, 10, 42)
+    w.rows = [item]
+    w.filter()
+    # A scrollbar narrows the text, which queues a second Qt layout pass.
+    QTest.qWait(20)
+    assert d.path.toPlainText() == item.project
+    assert d.title.toPlainText() == item.title
+    assert d.title.document().firstBlock().layout().lineCount() > 1
+    assert d.path.document().firstBlock().layout().lineCount() > 1
+    assert d.path.horizontalScrollBar().maximum() == 0
+    assert d.path.verticalScrollBar().maximum() == 0
+    position = d.remove.geometry()
+    bar = d.scroll.verticalScrollBar()
+    assert bar.maximum() > 0
+    bar.setValue(bar.maximum())
+    app.processEvents()
+    assert d.remove.geometry() == position and d.rect().contains(d.remove.geometry())
+    viewport = d.scroll.viewport()
+    assert viewport.rect().contains(d.sid.mapTo(viewport, d.sid.rect().bottomLeft()))
+
+
+def test_copy_and_shortcuts_follow_current_selection(panel, monkeypatch):
+    w = panel
+    copied, deleted = [], []
+    monkeypatch.setattr(QApplication, "clipboard", lambda: SimpleNamespace(setText=copied.append))
+    w.delete = deleted.append
+    choose(w, 1)
+    QTest.mouseClick(w.details.copy_id, Qt.LeftButton)
+    choose(w, 4)
+    QTest.keyClick(w.sessions, Qt.Key_C, Qt.ControlModifier)
+    assert copied == [w.rows[1].sid, w.rows[4].sid]
+    QTest.keyClick(w.sessions, Qt.Key_Return)
+    assert w.details.editor.isVisible()
+    QTest.keyClick(w.details.editor, Qt.Key_Delete)
+    assert not deleted
+    w.details.cancel.click()
+    QTest.keyClick(w.sessions, Qt.Key_Delete)
+    assert deleted == [(w.rows[4],)]
 
 
 def test_large_list_scroll_and_stale_press(panel, app):
     w = panel
     w.rows = [Session("claude", uid(), "重名", "示例工作区", i, i) for i in range(1000)]
     w.filter(reset_position=True)
-    w.table.selectRow(763)
-    app.processEvents()
+    choose(w, 763)
     item = w.selected()
-    pos = button_position(w, item, Action.DELETE)
-    offset = w.table.verticalScrollBar().value()
+    offset = w.sessions.verticalScrollBar().value()
     calls = []
     w.delete = calls.append
-    QTest.mousePress(w.table.viewport(), Qt.LeftButton, pos=pos)
+    QTest.mousePress(w.details.remove, Qt.LeftButton)
     w.filter()
-    QTest.mouseRelease(w.table.viewport(), Qt.LeftButton, pos=pos)
+    QTest.mouseRelease(w.details.remove, Qt.LeftButton)
     assert not calls
-    assert w.selected() == item and w.table.verticalScrollBar().value() == offset
-    click(w, item, Action.DELETE)
+    assert w.selected() is item and w.sessions.verticalScrollBar().value() == offset
+    QTest.mouseClick(w.details.remove, Qt.LeftButton)
     assert calls == [(item,)]
-    assert not w.table.findChildren(QPushButton)
+    assert not w.sessions.findChildren(QPushButton)
+    w.rows = list(reversed(w.rows))
+    w.filter()
+    assert w.selected() is item and w.details.sid.toPlainText() == item.sid
 
 
 def test_batch_enter_cancels_and_one_click_removes_only_orphans(tmp_path, app):
@@ -239,7 +304,7 @@ def test_batch_enter_cancels_and_one_click_removes_only_orphans(tmp_path, app):
     )
     w = show(local(Claude(tmp_path)), app)
     w.source.buttons["residues"].click()
-    assert w.batch.text() == "清理全部残留" and w.source.buttons["residues"].count.text() == "3"
+    assert w.batch.text() == "清理全部残留 (3)" and w.source.buttons["residues"].count.text() == "3"
     for approve in (False, True):
         w.batch.click()
         d = app.activeModalWidget()
@@ -267,7 +332,8 @@ def test_cancel_during_inspection(tmp_path, app):
         return old(*args)
 
     w.manager.preview = slow
-    click(w, w.rows[0], Action.DELETE)
+    choose(w, 0)
+    QTest.mouseClick(w.details.remove, Qt.LeftButton)
     d = app.activeModalWidget()
     assert not d.remove.isEnabled()
     d.reject()
@@ -307,4 +373,4 @@ def test_scan_failure_recovery(panel):
     w.manager.scan = lambda: (old, [])
     w.rescan.click()
     wait_for(lambda: not w.busy)
-    assert w.table.isVisible() and not w.health.isVisible()
+    assert w.sessions.isVisible() and not w.health.isVisible()

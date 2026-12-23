@@ -4,7 +4,7 @@ from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from .catalog import VIEWS
-from .design import ACCENT, AGENT_LOGOS, MUTED, agent_logo, label
+from .design import ACCENT, AGENT_LOGOS, INK, MUTED, agent_logo, label
 
 
 class FilterButton(QPushButton):
@@ -13,14 +13,14 @@ class FilterButton(QPushButton):
         self.setObjectName("view")
         self.setCursor(Qt.PointingHandCursor)
         self.setCheckable(True)
-        self.setFixedHeight(36)
+        self.setFixedHeight(58)
         self.setAccessibleName(caption)
         box = QHBoxLayout(self)
         if key in AGENT_LOGOS:
             mark = QLabel()
             mark.setPixmap(agent_logo(key).pixmap(18, 18))
             box.addWidget(mark)
-        self.caption = label(caption, 14, "#405568", True)
+        self.caption = label(caption, 14, INK, True)
         self.count = label("", 13, MUTED)
         box.addWidget(self.caption)
         box.addWidget(self.count)
@@ -32,7 +32,7 @@ class FilterButton(QPushButton):
         return self.layout().sizeHint()
 
     def highlight(self, checked):
-        self.caption.setStyleSheet(f"color:{ACCENT if checked else '#405568'}; background:transparent")
+        self.caption.setStyleSheet(f"color:{INK if checked else '#C0C7D2'}; background:transparent")
         self.count.setStyleSheet(f"color:{ACCENT if checked else MUTED}; background:transparent")
 
 

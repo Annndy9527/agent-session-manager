@@ -1,14 +1,13 @@
-"""Native rename and one-step permanent deletion confirmation."""
+"""One-step permanent deletion confirmation for the exact selection."""
 
 from collections import Counter
 
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QPlainTextEdit, QVBoxLayout
+from PyQt5.QtWidgets import QDialog, QHBoxLayout, QPlainTextEdit, QVBoxLayout
 
 from .design import DANGER, INK, MUTED, button, font, label, size_text
 from .listing import workspace_text
-from .model import LABELS, ResidueBatch, title_text
-from .storage import Refused
+from .model import LABELS, ResidueBatch
 
 
 def add_identity(area, item):
@@ -19,60 +18,6 @@ def add_identity(area, item):
         field.setMinimumWidth(0)
         field.setTextInteractionFlags(Qt.TextSelectableByMouse)
         area.addWidget(field)
-
-
-class RenameDialog(QDialog):
-    def __init__(self, parent, item):
-        super().__init__(parent)
-        self.setWindowTitle("重命名会话")
-        self.original = item.title
-        self.agent = item.agent
-        self.setMinimumWidth(548)
-        area = QVBoxLayout(self)
-        area.setContentsMargins(26, 24, 26, 24)
-        area.setSpacing(9)
-        area.addWidget(label("重命名会话", 21, INK, True))
-        add_identity(area, item)
-        area.addSpacing(7)
-        area.addWidget(label("新名称", 13, INK, True))
-        self.edit = QLineEdit(item.title)
-        self.edit.setAccessibleName("新名称")
-        self.edit.selectAll()
-        self.edit.setMinimumHeight(42)
-        area.addWidget(self.edit)
-        self.info = label("", 13, MUTED)
-        area.addWidget(self.info)
-        area.addSpacing(10)
-        row = QHBoxLayout()
-        row.addStretch()
-        row.addWidget(button("取消", self.reject))
-        self.save = button("保存名称", self.submit, "done", "primary")
-        self.save.setDefault(True)
-        row.addWidget(self.save)
-        area.addLayout(row)
-        self.edit.textChanged.connect(self.validate)
-        self.validate()
-        self.edit.setFocus()
-
-    def validate(self):
-        self.save.setEnabled(False)
-        try:
-            self.title = title_text(self.edit.text())
-        except Refused as exc:
-            self.info.setText(str(exc))
-            self.info.setStyleSheet(f"color:{DANGER}")
-            return
-        self.info.setStyleSheet(f"color:{MUTED}")
-        self.info.setText(
-            "保存后可在 /resume 中查看新名称。"
-            if self.agent in ("agy", "claude")
-            else f"保存后，重新打开 {LABELS[self.agent]} 查看新名称。"
-        )
-        self.save.setEnabled(self.title != self.original)
-
-    def submit(self):
-        if self.save.isEnabled():
-            self.accept()
 
 
 class DeleteDialog(QDialog):
@@ -101,7 +46,7 @@ class DeleteDialog(QDialog):
         else:
             self.names = QPlainTextEdit()
             self.names.setReadOnly(True)
-            self.names.setFont(font(13))
+            self.names.setFont(font(13, fallback=True))
             self.names.setFixedHeight(144)
             self.show_items(items)
             area.addWidget(self.names)
